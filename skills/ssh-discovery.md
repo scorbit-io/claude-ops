@@ -14,19 +14,25 @@ Run once per cycle, after repo and service discovery (Step 2) and before health 
 
 For each host, attempt SSH connections in this order. Stop on the first success.
 
-1. `root@<host>`
-2. The user declared in the CLAUDE-OPS.md manifest's Hosts table for this host (if any)
-3. Common defaults: `ubuntu`, `debian`, `pi`, `admin`
+1. **SSH config default** (bare hostname — no `@` user prefix): `ssh <host>`. This uses whatever `User` is configured in the container's `~/.ssh/config`, including `ProxyJump` directives. This MUST be tried first because the SSH config may contain bastion proxy settings that `<user>@<host>` would bypass.
+2. `root@<host>`
+3. The user declared in the CLAUDE-OPS.md manifest's Hosts table for this host (if any)
+4. Common defaults: `ubuntu`, `debian`, `pi`, `admin`
 
 Each probe command:
 
 ```bash
+# Step 1: Try SSH config default (bare hostname)
+ssh -o BatchMode=yes -o ConnectTimeout=5 <host> whoami
+
+# Steps 2-4: Try explicit users
 ssh -o BatchMode=yes -o ConnectTimeout=5 <user>@<host> whoami
 ```
 
 - `BatchMode=yes` prevents interactive prompts and password auth
 - `ConnectTimeout=5` enforces a 5-second timeout
 - If a probe succeeds, do NOT continue to the next user
+- The bare-hostname probe (step 1) is critical for environments where SSH config defines `ProxyJump` through a bastion — using `<user>@<host>` can override the configured `User` and bypass the proxy
 
 If all probes fail for a host, record it as `unreachable` and move on. Do not block the rest of the cycle.
 
