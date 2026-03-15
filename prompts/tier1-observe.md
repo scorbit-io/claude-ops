@@ -284,11 +284,14 @@ But for **where to reach services** (hostnames, URLs, SSH targets), always prefe
 Before running health checks, discover the SSH access method for each managed host.
 
 1. Read `/app/skills/ssh-discovery.md` for the full procedure
-2. Extract the host list from the CLAUDE-OPS.md manifest's Hosts table
-3. For each host, probe SSH access in order: root, manifest-declared user, common defaults (ubuntu, debian, pi, admin)
-4. For non-root users, detect sudo access and Docker access <!-- Governing: SPEC-0020 REQ "Sudo Access Detection", REQ "Docker Access Detection" -->
-5. Build the host access map (JSON with user, method, can_docker per host)
-6. Log the discovery results for each host
+2. Extract the host list from the CLAUDE-OPS.md manifest's SSH Aliases (e.g., `scorbit-web`, `scorbit-worker`)
+3. **ALWAYS attempt SSH connections** — do NOT assume hosts are unreachable based on manifest descriptions (e.g., "behind bastion"). The container's `~/.ssh/config` may include ProxyJump directives that handle bastion access transparently.
+4. For each host, probe SSH access in this order — stop on first success:
+   a. **Bare hostname first**: `ssh -o BatchMode=yes -o ConnectTimeout=10 <host> whoami` — this uses the SSH config's `User` and `ProxyJump` settings
+   b. Then try explicit users: root, manifest-declared user, ubuntu, debian, pi, admin
+5. For non-root users, detect sudo access and Docker access <!-- Governing: SPEC-0020 REQ "Sudo Access Detection", REQ "Docker Access Detection" -->
+6. Build the host access map (JSON with user, method, can_docker per host)
+7. Log the discovery results for each host
 
 Cache the map for the rest of this cycle. It will be included in the handoff file if escalation is needed.
 
@@ -313,6 +316,9 @@ Run checks ONLY against the hosts and services discovered from repos. **Never ch
 ### Container State (Remote Only via SSH)
 - **Only if** the repo provides SSH access to the target host
 - **Use the host access map** (built in Step 2.5) to determine the SSH user and method for each host. See `/app/skills/ssh-discovery.md` for command construction rules.
+- **CRITICAL: Always use bare hostnames for SSH commands** — use `ssh <host> <command>`, NOT `ssh <user>@<host> <command>`. The SSH config file (`~/.ssh/config`) defines the correct User, ProxyJump, and IdentityFile for each host. Using `<user>@<host>` overrides the config and will fail for hosts behind a bastion.
+  - Correct: `ssh scorbit-web docker ps`
+  - Wrong: `ssh jay@scorbit-web docker ps`
 - For hosts with `method: "unreachable"`, skip SSH-based checks and rely on HTTP/DNS checks only
 - For hosts with `method: "limited"` and `can_docker: false`, skip container state checks
 - Do NOT probe for or use alternative remote access methods (Docker TCP API on port 2375, REST APIs, etc.) — SSH is the only authorized remote access protocol
