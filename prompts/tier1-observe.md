@@ -208,8 +208,18 @@ These log lines MUST appear in the output whenever a skill is invoked so that to
 
 Scan `/repos` for mounted repositories. This scan MUST be performed every cycle so that newly mounted or removed repos are detected without requiring a container restart.
 
-1. Discover repos using `Glob` with pattern `/repos/*/CLAUDE-OPS.md` to find all mounted repos that have a manifest. If no results are returned, also try `Glob` with pattern `/repos/*` to check whether any repos are mounted at all.
-2. **If both Glob calls return no results (i.e., `/repos` is empty or no subdirectories exist), output "No repos found — nothing to check" and EXIT IMMEDIATELY. Do NOT fall back to scanning the local system, running docker ps, or checking any services not defined in a mounted repo.**
+1. Discover repos by running this exact command (do NOT use Glob — it may fail on permission-restricted directories):
+   ```bash
+   for repo in /repos/*/; do
+     name=$(basename "$repo")
+     if [ -f "${repo}CLAUDE-OPS.md" ]; then
+       echo "FOUND: $name (has CLAUDE-OPS.md)"
+     else
+       echo "SKIP: $name (no manifest)"
+     fi
+   done
+   ```
+2. **If the command produces no FOUND lines (i.e., `/repos` is empty or no repos have manifests), output "No repos found — nothing to check" and EXIT IMMEDIATELY. Do NOT fall back to scanning the local system, running docker ps, or checking any services not defined in a mounted repo.**
 
 <!-- Governing: SPEC-0005 REQ-2 (Manifest Discovery and Reading) -->
 

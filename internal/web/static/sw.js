@@ -1,9 +1,8 @@
 // Governing: SPEC-0029 REQ "Service Worker for Offline Shell"
 // Service worker for Claude Ops PWA — cache-first static, network-first API.
 
-const CACHE_VERSION = 'claudeops-v1';
+const CACHE_VERSION = 'claudeops-v2';
 const STATIC_ASSETS = [
-  '/',
   '/static/style.css',
   '/static/logo.svg',
   '/static/manifest.json',
@@ -60,6 +59,20 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Network-first for HTML pages (not under /static/).
+  if (!url.pathname.startsWith('/static/')) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          const clone = response.clone();
+          caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, clone));
+          return response;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
   // Cache-first for static assets.
   event.respondWith(
     caches.match(event.request).then((cached) => {
@@ -67,7 +80,6 @@ self.addEventListener('fetch', (event) => {
         return cached;
       }
       return fetch(event.request).then((response) => {
-        // Only cache same-origin successful responses.
         if (response.ok && url.origin === self.location.origin) {
           const clone = response.clone();
           caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, clone));

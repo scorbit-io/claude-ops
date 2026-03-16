@@ -95,7 +95,7 @@ func New(cfg *config.Config, hub SSEHub, database *db.DB, mgr SessionTrigger, op
 
 	s.server = &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.DashboardPort),
-		Handler:      s.mux,
+		Handler:      noCacheHTML(s.mux),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 0, // SSE needs no write timeout
 		IdleTimeout:  60 * time.Second,
@@ -479,4 +479,19 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 func (s *Server) handleOpenAPISpec(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/yaml")
 	_, _ = w.Write(api.OpenAPISpec)
+}
+
+// noCacheHTML wraps a handler and adds Cache-Control: no-cache, no-store to
+// responses with text/html content type. This prevents browsers from serving
+// stale dashboard pages on soft refresh.
+func noCacheHTML(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Skip static assets — they benefit from caching.
+		if strings.HasPrefix(r.URL.Path, "/static/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		next.ServeHTTP(w, r)
+	})
 }
