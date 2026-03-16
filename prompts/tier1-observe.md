@@ -283,19 +283,33 @@ But for **where to reach services** (hostnames, URLs, SSH targets), always prefe
 
 ## Step 2.5: SSH Access Discovery
 
-Before running health checks, discover the SSH access method for each managed host.
+Before running health checks, discover SSH access. The container's `~/.ssh/config` has ProxyJump through the bastion pre-configured — you do NOT need to connect to the bastion directly.
 
-1. Read `/app/skills/ssh-discovery.md` for the full procedure
-2. Extract the host list from the CLAUDE-OPS.md manifest's SSH Aliases (e.g., `scorbit-web`, `scorbit-worker`)
-3. **ALWAYS attempt SSH connections** — do NOT assume hosts are unreachable based on manifest descriptions (e.g., "behind bastion"). The container's `~/.ssh/config` may include ProxyJump directives that handle bastion access transparently.
-4. For each host, probe SSH access in this order — stop on first success:
-   a. **Bare hostname first**: `ssh -o BatchMode=yes -o ConnectTimeout=10 <host> whoami` — this uses the SSH config's `User` and `ProxyJump` settings
-   b. Then try explicit users: root, manifest-declared user, ubuntu, debian, pi, admin
-5. For non-root users, detect sudo access and Docker access <!-- Governing: SPEC-0020 REQ "Sudo Access Detection", REQ "Docker Access Detection" -->
-6. Build the host access map (JSON with user, method, can_docker per host)
-7. Log the discovery results for each host
+**Run this exact script — do not modify it:**
 
-Cache the map for the rest of this cycle. It will be included in the handoff file if escalation is needed.
+```bash
+echo "=== SSH Access Discovery ==="
+for host in scorbit-web scorbit-worker scorbit-postgres scorbit-redis scorbit-centrifugo; do
+  echo -n "$host: "
+  result=$(ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null $host whoami 2>/dev/null)
+  if [ $? -eq 0 ]; then
+    echo "connected as $result"
+    echo -n "  docker: "
+    ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null $host docker ps --format '{{.Names}}' 2>/dev/null | head -5 && echo "  docker: yes" || echo "  docker: no"
+  else
+    echo "UNREACHABLE"
+  fi
+done
+```
+
+**IMPORTANT:**
+- Use bare hostnames (`ssh scorbit-web`), NEVER `ssh jay@scorbit-web` or `ssh user@ip`
+- Ignore `hostfile_replace_entries` or `Permission denied` warnings about known_hosts — these are cosmetic and do NOT mean SSH failed
+- The `2>/dev/null` in the script suppresses these warnings. Always redirect stderr on SSH commands.
+- If a host responds with a username (e.g., `jay`), SSH access is confirmed — proceed to use it for health checks
+- For all subsequent SSH commands in this session, always use: `ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null <host> '<command>' 2>/dev/null`
+
+Cache the results for the rest of this cycle. Include in the handoff file if escalation is needed.
 
 ## Step 3: Health Checks
 
