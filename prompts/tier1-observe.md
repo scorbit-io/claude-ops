@@ -495,6 +495,8 @@ Tier 1 supports two notification event categories:
 
 When `$CLAUDEOPS_APPRISE_URLS` is empty or unset, skip all notifications silently (no errors). When set, it may contain multiple comma-separated Apprise URLs — the same notification is delivered to ALL configured targets simultaneously.
 
+**Dashboard links in notifications**: When including links to sessions or the dashboard, use `$CLAUDEOPS_DASHBOARD_URL` if set, otherwise omit links entirely. NEVER use `localhost`, `127.0.0.1`, or internal container addresses in notifications — these are not reachable by recipients.
+
 ### All healthy
 <!-- Governing: SPEC-0007 REQ-8 — Last Run Tracking -->
 - Update `last_run` in the cooldown state file with the current UTC timestamp in ISO 8601 format (e.g., `2025-06-15T10:30:00Z`). This MUST happen at the end of every iteration, regardless of outcome.
