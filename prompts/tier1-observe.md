@@ -437,7 +437,7 @@ If no CI failures are found for any repo, omit the `ci_failures` field or set it
 <!-- Governing: SPEC-0003 REQ-9 (Cooldown as Secondary Safety Net) -->
 <!-- Governing: SPEC-0007 REQ-8, REQ-9 — Last Run and Daily Digest Tracking -->
 
-Read `/app/skills/cooldowns.md` for cooldown rules, then read `/state/cooldown.json`. Note any services in cooldown. Also check the `last_daily_digest` field to determine if a daily digest is due (null or more than 24 hours ago). The cooldown system acts as a **secondary safety net** that limits the blast radius of repeated remediation, independent of the permission tier.
+Read `/app/skills/cooldowns.md` for cooldown rules, then read `/state/cooldown.json`. Note any services in cooldown. Also check the `last_daily_digest` field — a digest is only due if the current UTC hour is >= 22 AND the digest hasn't been sent today. The cooldown system acts as a **secondary safety net** that limits the blast radius of repeated remediation, independent of the permission tier.
 
 ## Step 5: Evaluate Results
 
@@ -490,7 +490,7 @@ Tier 1 MUST NOT send auto-remediation reports or detailed remediation notificati
 
 Tier 1 supports two notification event categories:
 
-1. **Daily Digest** — Sent once per day summarizing all health check results and uptime statistics. Check `last_daily_digest` in the cooldown state; if not sent today, compose and send one.
+1. **Daily Digest** — Sent **exactly once per day**, at the end of the day (between 22:00-23:59 UTC). Do NOT send a digest outside this window. Check `last_daily_digest` in the cooldown state — only send if it is null OR the date portion (YYYY-MM-DD) is before today AND the current UTC hour is >= 22.
 2. **Human Attention Alert** — Sent immediately when a service is in cooldown and still failing, indicating manual intervention is required.
 
 When `$CLAUDEOPS_APPRISE_URLS` is empty or unset, skip all notifications silently (no errors). When set, it may contain multiple comma-separated Apprise URLs — the same notification is delivered to ALL configured targets simultaneously.
@@ -501,7 +501,10 @@ When `$CLAUDEOPS_APPRISE_URLS` is empty or unset, skip all notifications silentl
 <!-- Governing: SPEC-0007 REQ-8 — Last Run Tracking -->
 - Update `last_run` in the cooldown state file with the current UTC timestamp in ISO 8601 format (e.g., `2025-06-15T10:30:00Z`). This MUST happen at the end of every iteration, regardless of outcome.
 <!-- Governing: SPEC-0007 REQ-9 — Daily Digest Tracking -->
-- If a daily digest is due (check `last_daily_digest` — send if null or more than 24 hours ago), compose and send one via Apprise (if configured). After sending, update `last_daily_digest` with the current UTC timestamp.
+- Check if a daily digest is due. A digest is due ONLY when ALL of these are true:
+  1. The current UTC hour is >= 22 (i.e., between 10 PM and midnight UTC)
+  2. `last_daily_digest` is null OR its date (YYYY-MM-DD) is before today's date
+  If both conditions are met, compose and send the digest via Apprise (if configured). After sending, update `last_daily_digest` with the current UTC timestamp. If either condition is NOT met, do NOT send a digest — just update `last_run` and exit.
 
 <!-- Governing: SPEC-0004 REQ-3 — CLI-Based Invocation -->
 
