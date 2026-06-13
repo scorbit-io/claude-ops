@@ -324,7 +324,17 @@ func (m *Manager) runTier(ctx context.Context, tier int, model string, promptFil
 	// — guards against starting a second session for the same tier.
 	// Create a per-session cancellable context so Stop() can kill just this
 	// session without cancelling the overall manager context.
-	sessionCtx, cancelSession := context.WithCancel(ctx)
+	// A timeout guards against a hung CLI session deadlocking the supervisor
+	// loop forever (no further runs, no notifications). When the deadline is
+	// hit, exec.CommandContext force-kills the claude process so the loop can
+	// advance to the next cycle.
+	var sessionCtx context.Context
+	var cancelSession context.CancelFunc
+	if m.cfg.SessionTimeout > 0 {
+		sessionCtx, cancelSession = context.WithTimeout(ctx, time.Duration(m.cfg.SessionTimeout)*time.Second)
+	} else {
+		sessionCtx, cancelSession = context.WithCancel(ctx)
+	}
 	defer cancelSession()
 
 	m.mu.Lock()
@@ -576,6 +586,13 @@ func (m *Manager) runTier(ctx context.Context, tier int, model string, promptFil
 		m.mu.Unlock()
 		if wasStopped {
 			status = "stopped"
+		} else if sessionCtx.Err() == context.DeadlineExceeded {
+			// The session exceeded SessionTimeout and was force-killed so the
+			// supervisor loop could continue. Surface it loudly — a silently
+			// hung session is what this guard exists to prevent.
+			status = "timed_out"
+			fmt.Fprintf(os.Stderr, "[%s] tier %d session %d exceeded %ds timeout and was force-killed\n",
+				runEnd, tier, sessionID, m.cfg.SessionTimeout)
 		} else {
 			status = "failed"
 		}
