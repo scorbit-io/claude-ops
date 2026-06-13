@@ -33,6 +33,7 @@ func main() {
 	// Register flags with defaults matching the original entrypoint.sh values.
 	f := rootCmd.Flags()
 	f.Int("interval", 3600, "seconds between health-check sessions")
+	f.Int("session-timeout", 1800, "max seconds a single Claude session may run before being force-killed (0 disables)")
 	f.String("prompt", "/app/prompts/tier1-observe.md", "path to the prompt file")
 	f.String("tier1-model", "haiku", "Claude model for Tier 1 (observe)")
 	f.String("tier2-model", "sonnet", "Claude model for Tier 2 (investigate)")
@@ -80,6 +81,7 @@ func main() {
 		_ = viper.BindPFlag(viperKey, f.Lookup(flagName))
 	}
 	bindFlag("interval", "interval")
+	bindFlag("session_timeout", "session-timeout")
 	bindFlag("prompt", "prompt")
 	bindFlag("tier1_model", "tier1-model")
 	bindFlag("tier2_model", "tier2-model")

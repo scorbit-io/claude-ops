@@ -423,6 +423,67 @@ func TestSessionCompletesWhenPipeOrphaned(t *testing.T) {
 	}
 }
 
+// hangingRunner simulates a wedged claude CLI session: it never writes output
+// and never exits on its own. waitFn returns only when the context passed to
+// Start is cancelled — exactly how exec.CommandContext force-kills the process
+// when the session deadline is exceeded.
+//
+// Regression test for: a single hung Tier 1 session deadlocked the supervisor
+// loop for ~12 days (no further runs, no notifications) because the session
+// context had no timeout.
+type hangingRunner struct{}
+
+func (h *hangingRunner) Start(ctx context.Context, _ string, _ string, _ string, _ string, _ string) (io.ReadCloser, func() error, error) {
+	pr, _, err := os.Pipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	// Never write to or close the write end: the scanner sees neither data nor
+	// EOF, mirroring a wedged CLI process.
+	waitFn := func() error {
+		<-ctx.Done() // exec.CommandContext kills the process when the deadline hits.
+		return ctx.Err()
+	}
+	return pr, waitFn, nil
+}
+
+// TestSessionTimesOutWhenHung verifies that a hung session is force-killed once
+// SessionTimeout elapses and is finalized as "timed_out", so the supervisor
+// loop can advance instead of blocking forever.
+func TestSessionTimesOutWhenHung(t *testing.T) {
+	m, _ := testManager(t)
+	m.cfg.SessionTimeout = 1 // 1 second
+	m.runner = &hangingRunner{}
+
+	// Outer context is generous — the per-session timeout, not this, must fire.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	start := time.Now()
+	err := m.runOnce(ctx, "", "scheduled")
+	elapsed := time.Since(start)
+
+	// Should resolve shortly after the 1s deadline (plus the ≤5s pipe-drain
+	// grace period), nowhere near the 30s outer context.
+	if elapsed > 15*time.Second {
+		t.Fatalf("session took %v — likely hung despite SessionTimeout (regression)", elapsed)
+	}
+	if err == nil {
+		t.Fatal("expected error from timed-out session, got nil")
+	}
+
+	sessions, err := m.db.ListSessions(1, 0)
+	if err != nil {
+		t.Fatalf("ListSessions: %v", err)
+	}
+	if len(sessions) == 0 {
+		t.Fatal("no sessions in DB after runOnce")
+	}
+	if got := sessions[0].Status; got != "timed_out" {
+		t.Errorf("Status = %q, want timed_out", got)
+	}
+}
+
 // pipeRunner uses os.Pipe to simulate the real CLI subprocess pipe behavior.
 // The writer closes the write-end after all events, giving the scanner EOF.
 // waitFn blocks until writing is done (simulating process exit) and returns

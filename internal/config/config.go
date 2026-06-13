@@ -9,7 +9,12 @@ var Version = "dev"
 // Governing: SPEC-0008 REQ-12 — environment variable compatibility (CLAUDEOPS_* env vars via viper).
 type Config struct {
 	Interval      int
-	Prompt        string
+	// SessionTimeout is the maximum wall-clock seconds a single Claude CLI
+	// session may run before it is force-killed. Prevents a hung session from
+	// deadlocking the supervisor loop indefinitely (no further runs, no
+	// notifications). 0 disables the timeout.
+	SessionTimeout int
+	Prompt         string
 	Tier1Model    string
 	Tier2Model    string
 	Tier3Model    string
@@ -45,8 +50,9 @@ type Config struct {
 // and defaults (set up by the cobra command in cmd/claudeops).
 func Load() Config {
 	return Config{
-		Interval:      viper.GetInt("interval"),
-		Prompt:        viper.GetString("prompt"),
+		Interval:       viper.GetInt("interval"),
+		SessionTimeout: viper.GetInt("session_timeout"),
+		Prompt:         viper.GetString("prompt"),
 		Tier1Model:    viper.GetString("tier1_model"),
 		Tier2Model:    viper.GetString("tier2_model"),
 		Tier3Model:    viper.GetString("tier3_model"),

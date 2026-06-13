@@ -1,0 +1,41 @@
+Host scorbit-bastion
+  HostName 18.216.65.229
+  User claude-ops
+  ForwardAgent yes
+  StrictHostKeyChecking accept-new
+  IdentityFile /home/claudeops/.ssh/id_ed25519
+
+Host scorbit-web
+  HostName 172.31.26.13
+  User claude-ops
+  ProxyJump scorbit-bastion
+
+Host scorbit-worker
+  HostName 172.31.29.213
+  User claude-ops
+  ProxyJump scorbit-bastion
+
+Host scorbit-postgres
+  HostName 172.31.15.160
+  User claude-ops
+  ProxyJump scorbit-bastion
+
+Host scorbit-redis
+  HostName 172.31.21.217
+  User claude-ops
+  ProxyJump scorbit-bastion
+
+Host scorbit-centrifugo
+  HostName 172.31.31.43
+  User claude-ops
+  ProxyJump scorbit-bastion
+
+Host scorbit-staging
+  HostName 172.31.23.4
+  User claude-ops
+  ProxyJump scorbit-bastion
+
+Host *
+  IdentityFile /home/claudeops/.ssh/id_ed25519
+  StrictHostKeyChecking accept-new
+  ConnectTimeout 10
