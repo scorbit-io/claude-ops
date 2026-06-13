@@ -6,6 +6,7 @@ services:
     build: .                              # Governing: SPEC-0009 REQ-3 "build from project Dockerfile"
     container_name: claude-ops            # Governing: SPEC-0009 REQ-3 "container_name: claude-ops"
     restart: unless-stopped               # Governing: SPEC-0009 REQ-3, REQ-7 "Restart policy and resilience", ADR-0009
+    init: true                            # Docker-injected tini reaps orphaned ssh/bash children spawned by tier-1 checks
     # Governing: SPEC-0009 REQ-3, REQ-6 "Environment-based configuration"
     # Governing: SPEC-0009 REQ "Restart Policy and Resilience", REQ "Environment-Based Configuration"
     environment:

@@ -330,9 +330,12 @@ Cache the results for the rest of this cycle. Include in the handoff file if esc
 Run checks ONLY against the hosts and services discovered from repos. **Never check localhost or the local Docker daemon unless a repo's CLAUDE-OPS.md explicitly defines localhost as a target host.**
 
 ### HTTP Health
-- For services with web endpoints (derived from inventory DNS/hostnames): `curl -s -o /dev/null -w "%{http_code}" https://<service>.<domain>`
+- For services with **public URLs** (e.g., `https://api.scorbit.io`, `https://sws.scorbit.io/health`): `curl -s -o /dev/null -w "%{http_code}" https://<service>.<domain>`
 - Expect 2xx or 3xx
 - Note response time
+- **CRITICAL: Do NOT curl raw `host:port` combinations** (e.g., `http://172.31.29.213:8888` or `http://172.31.29.213:8000`). Container ports listed in the inventory are internal Docker ports — they are NOT published to the host and will always return HTTP 000 / unreachable. This is expected and is NOT a degradation.
+- For services behind a reverse proxy (e.g., traefik), check the public URL, not the backend port.
+- For services without a public URL (workers, bridges, schedulers, Redis, etc.), use `docker exec` via SSH to check health from inside the container. See "Container State" below.
 
 ### DNS Verification
 - For services with DNS names: `dig +short <hostname>`
@@ -672,3 +675,9 @@ Any additional context or observations.
 ```
 
 Adapt the structure to fit what you found — omit sections that aren't relevant (e.g., skip "Memories Recorded" if no new insights). Keep it concise.
+
+---
+
+## EXECUTE NOW
+
+This is a non-interactive automated run. You MUST begin executing Step 0 immediately in your first response by calling tools. Do NOT summarize the prompt, describe what you would do, present options, or ask "would you like me to begin?" — the session ends after your response and there is no human to reply. Your first tool call MUST be a Bash command. Start now.

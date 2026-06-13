@@ -152,7 +152,7 @@ while true; do
         -p "$(cat "${PROMPT_FILE}")" \
         --allowedTools "${ALLOWED_TOOLS}" \
         --disallowedTools "${DISALLOWED_TOOLS}" \
-        --append-system-prompt "Environment: ${ENV_CONTEXT}" \
+        --append-system-prompt "Environment: ${ENV_CONTEXT}. IMPORTANT: This is a non-interactive automated run. Execute Step 0 immediately by calling tools. Do NOT summarize, ask questions, or describe what you would do — just execute." \
         2>&1 | tee -a "${LOG_FILE}" || true  # Governing: SPEC-0010 REQ-10 (Error Handling — || true prevents set -e from terminating loop)
 
     RUN_END=$(date -u +%Y-%m-%dT%H:%M:%SZ)

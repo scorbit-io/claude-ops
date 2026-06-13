@@ -60,3 +60,30 @@ For each expected container:
 - Containers with `restart: unless-stopped` policy may have a non-zero restart count from a previous incident — check if the count is increasing, not just non-zero
 - Some containers do not define a Docker healthcheck — absence of health status does not mean unhealthy; fall back to checking if the container is running and the service responds to HTTP/TCP checks
 - Sidecar containers (e.g., log shippers, metrics exporters) may not have web endpoints — verify they are running and not crashlooping
+
+## Docker Registry Health (build hosts only)
+
+Run on hosts that build images (CI runners, build servers). Skip for app-only hosts.
+
+```bash
+# Confirm registry mirrors are configured (if the host's CLAUDE-OPS.md declares them)
+ssh <user>@<host> docker info 2>/dev/null | grep -A4 "Registry Mirrors"
+
+# If a local pull-through cache is expected, confirm it is running
+ssh <user>@<host> docker ps --filter name=registry-cache --format '{{.Names}} {{.Status}}'
+
+# Scan dockerd journal for Docker Hub TLS timeouts in the last hour
+ssh <user>@<host> sudo journalctl -u docker --since "1 hour ago" --no-pager 2>&1 \
+  | grep -c 'registry-1\.docker\.io.*TLS handshake timeout'
+```
+
+**Healthy:**
+- Mirrors listed in `docker info` match what the host's manifest declares (or none are expected)
+- Any declared `registry-cache` container is `Up`
+- Zero or near-zero `TLS handshake timeout` matches in the dockerd journal
+
+**Warning signs:**
+- Repeated `TLS handshake timeout` against `registry-1.docker.io` indicates Docker Hub edge throttling or anonymous-quota exhaustion. This is a known failure pattern with a documented remediation — see `playbooks/docker-registry-mitigations.md`.
+- A `registry-cache` container that is `Restarting` or absent on a host where the manifest declares one — the mitigation has regressed; do NOT re-deploy autonomously, escalate so the cause (disk full, OOM) can be diagnosed first.
+
+Record: presence of registry mirrors, cache container status (if applicable), recent TLS-timeout count.
